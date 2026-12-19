@@ -91,6 +91,8 @@ class TabletopEnv:
             getattr(m, key)[:] = nom[key]
         # training-time nuisance variation: +-10% light so policies never see one exact exposure
         scale = shift.light_scale * self.rng.uniform(0.9, 1.1)
+        # separate stream: randomness consumed by a shift never alters the sampled scene
+        self.shift_rng = np.random.default_rng([self.seed, 1])
         m.light_diffuse[:] = nom["light_diffuse"] * scale
         m.vis.headlight.ambient[:] = nom["head_ambient"] * scale
         m.vis.headlight.diffuse[:] = nom["head_diffuse"] * scale
@@ -99,7 +101,7 @@ class TabletopEnv:
             rot = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
             m.light_dir[:] = nom["light_dir"] @ rot.T
         if shift.camera_jitter:
-            v = self.rng.normal(size=3)
+            v = self.shift_rng.normal(size=3)
             m.cam_pos[m.camera("front").id] += shift.camera_jitter * v / np.linalg.norm(v)
         if shift.floor_rgba is not None:
             m.geom_rgba[m.geom("floor").id] = shift.floor_rgba
@@ -126,16 +128,17 @@ class TabletopEnv:
                 self.set_body_pose(f"distractor{i}", PARKED + [0.3 * (i + 2), 0, 0])
                 continue
             for _ in range(200):
-                xy = self.rng.uniform([0.36, -0.28], [0.66, 0.28])
+                xy = self.shift_rng.uniform([0.36, -0.28], [0.66, 0.28])
                 if all(np.linalg.norm(xy - o) > 0.09 for o in occupied):
                     break
             occupied.append(xy)
             half = self.model.geom(f"distractor{i}_geom").size[0]
-            self.set_body_pose(f"distractor{i}", [*xy, half], self.rng.uniform(0, np.pi))
+            self.set_body_pose(f"distractor{i}", [*xy, half], self.shift_rng.uniform(0, np.pi))
 
     # ---- core API --------------------------------------------------------------------------
     def reset(self, seed: int, shift: Shift = NOMINAL) -> dict:
         self.rng = np.random.default_rng(seed)
+        self.seed = seed
         self.shift = shift
         m, d = self.model, self.data
         self._apply_shift(shift)
@@ -217,12 +220,12 @@ class TabletopEnv:
     def observe(self) -> dict:
         obs = {"state": self.state()}
         if self.shift.state_noise:
-            obs["state"][:3] += self.rng.normal(0, self.shift.state_noise, 3).astype(np.float32)
+            obs["state"][:3] += self.shift_rng.normal(0, self.shift.state_noise, 3).astype(np.float32)
         if self.renderer is not None:
             for cam in CAMERAS:
                 img = self.render(cam)
                 if self.shift.image_noise:
-                    noisy = img + self.rng.normal(0, self.shift.image_noise, img.shape)
+                    noisy = img + self.shift_rng.normal(0, self.shift.image_noise, img.shape)
                     img = np.clip(noisy, 0, 255).astype(np.uint8)
                 obs[cam] = img
         return obs

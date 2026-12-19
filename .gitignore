@@ -9,3 +9,5 @@ _oracle.py
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+MUJOCO_LOG.TXT
+logs/

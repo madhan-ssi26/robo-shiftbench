@@ -99,10 +99,11 @@ class ChunkDecoder(nn.Module):
     def __init__(self, cfg: PolicyConfig):
         super().__init__()
         self.query_pos = nn.Parameter(torch.randn(cfg.horizon, cfg.d_model) * 0.02)
-        self.action_in = nn.Linear(cfg.action_dim, cfg.d_model)
-        self.time_mlp = nn.Sequential(
-            nn.Linear(cfg.d_model, cfg.d_model), nn.SiLU(), nn.Linear(cfg.d_model, cfg.d_model)
-        )
+        if cfg.objective != "act":  # ACT decodes from learned queries only
+            self.action_in = nn.Linear(cfg.action_dim, cfg.d_model)
+            self.time_mlp = nn.Sequential(
+                nn.Linear(cfg.d_model, cfg.d_model), nn.SiLU(), nn.Linear(cfg.d_model, cfg.d_model)
+            )
         layer = nn.TransformerDecoderLayer(
             cfg.d_model, cfg.n_heads, cfg.dim_feedforward, cfg.dropout,
             batch_first=True, norm_first=True,
