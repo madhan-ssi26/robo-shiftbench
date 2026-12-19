@@ -29,11 +29,36 @@ class Args:
     log_dir: Path = Path("logs")
 
 
-def run(cmd: list[str], log: Path) -> None:
-    with log.open("a") as f:
-        code = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT)
-    if code != 0:
-        raise RuntimeError(f"{' '.join(cmd)} failed with exit code {code}; see {log}")
+def kill_tree(pid: int) -> None:
+    if sys.platform == "win32":
+        subprocess.call(["taskkill", "/F", "/T", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.call(["pkill", "-KILL", "-P", str(pid)])
+
+
+def run(cmd: list[str], log: Path, attempts: int = 5, stall_s: int = 600) -> None:
+    """Runs a stage, retrying failures (the GPU is shared, so out-of-memory and CUDA errors from
+    other jobs do happen). A stage whose log stops growing for `stall_s` seconds is treated as hung
+    and killed; training resumes from its last checkpoint on the next attempt."""
+    for attempt in range(1, attempts + 1):
+        with log.open("a") as f:
+            proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT)
+            last_size, last_change = -1, time.time()
+            while proc.poll() is None:
+                time.sleep(10)
+                size = log.stat().st_size
+                if size != last_size:
+                    last_size, last_change = size, time.time()
+                elif time.time() - last_change > stall_s:
+                    kill_tree(proc.pid)
+                    proc.wait()
+                    break
+        if proc.returncode == 0:
+            return
+        print(f"{time.strftime('%H:%M')} attempt {attempt}/{attempts} failed "
+              f"(exit {proc.returncode}): {' '.join(cmd[3:8])}", flush=True)  # fmt: skip
+        time.sleep(60)
+    raise RuntimeError(f"{' '.join(cmd)} failed {attempts} times; see {log}")
 
 
 def eval_done(path: Path, episodes: int) -> bool:

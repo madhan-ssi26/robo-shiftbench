@@ -37,6 +37,7 @@ class TrainArgs:
     device: str = "cuda"
     amp: bool = True
     log_every: int = 100
+    checkpoint_every: int = 1000  # resume state, so an interrupted run continues where it stopped
     pretrained_backbone: bool = True
 
 
@@ -78,11 +79,22 @@ def train(args: TrainArgs) -> Path:
     probe = policy.decoder.head.weight
     probe_before = probe.detach().clone()
 
-    log = (out / "train_log.jsonl").open("w")
+    first_step = 0
+    resume_path = out / "resume.pt"
+    if resume_path.exists():
+        state = torch.load(resume_path, map_location=args.device, weights_only=True)
+        policy.load_state_dict(state["policy"])
+        ema.load_state_dict(state["ema"])
+        opt.load_state_dict(state["opt"])
+        sched.load_state_dict(state["sched"])
+        gen.set_state(state["gen"].cpu())
+        first_step = state["step"]
+        print(f"resuming from step {first_step}")
+    log = (out / "train_log.jsonl").open("a" if first_step else "w")
     policy.train()
     start = time.time()
     use_amp = args.amp and args.device.startswith("cuda")
-    for step in range(args.steps):
+    for step in range(first_step, args.steps):
         images, state, actions = data.sample(args.batch_size, gen)
         images = random_crop(images, cfg.crop, gen).float() / 255.0
         if args.augment:
@@ -97,7 +109,7 @@ def train(args: TrainArgs) -> Path:
         opt.step()
         sched.step()
         ema_update(ema, policy, min(args.ema_decay, (1 + step) / (10 + step)))
-        if step == 10 and torch.equal(probe.detach(), probe_before):
+        if step == first_step + 10 and torch.equal(probe.detach(), probe_before):
             raise RuntimeError("weights did not change after 10 optimizer steps")
         if step % args.log_every == 0 or step == args.steps - 1:
             rec = {
@@ -107,13 +119,30 @@ def train(args: TrainArgs) -> Path:
             log.write(json.dumps(rec) + "\n")
             log.flush()
             if step % (args.log_every * 10) == 0:
-                print(f"  step {step:6d} loss {loss.item():.4f} ({(step + 1) / (time.time() - start):.1f} it/s)")
+                rate = (step + 1 - first_step) / (time.time() - start)
+                print(f"  step {step:6d} loss {loss.item():.4f} ({rate:.1f} it/s)", flush=True)
+        if (step + 1) % args.checkpoint_every == 0 and step + 1 < args.steps:
+            state = {
+                "policy": policy.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
+                "sched": sched.state_dict(), "gen": gen.get_state(), "step": step + 1,
+            }  # fmt: skip
+            torch.save(state, out / "resume.tmp")
+            (out / "resume.tmp").replace(resume_path)
     log.close()
     path = out / "policy.pt"
     save_policy(ema, path, {"task": args.task, "seed": args.seed, "steps": args.steps})
+    resume_path.unlink(missing_ok=True)
     print(f"saved {path} after {(time.time() - start) / 60:.1f} min")
     return path
 
 
 if __name__ == "__main__":
-    train(tyro.cli(TrainArgs))
+    try:
+        train(tyro.cli(TrainArgs))
+    except BaseException:
+        # a CUDA error can leave the interpreter hanging in teardown; exit hard so queues see it
+        import os
+        import traceback
+
+        traceback.print_exc()
+        os._exit(1)
