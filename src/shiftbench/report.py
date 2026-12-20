@@ -90,25 +90,39 @@ def main(args: ReportArgs) -> None:
     lines = [
         "# Results",
         "",
-        f"Tasks: {', '.join(tasks)}. Training seeds per cell: "
-        f"{', '.join(str(len(runs[(t, OBJECTIVES[0])])) for t in tasks)}. "
-        f"{n_eps} evaluation episodes per policy and condition. "
-        "Values are success rates in percent with 95% bootstrap intervals over training seeds and "
-        "evaluation episodes.",
+        (
+            f"Tasks: {', '.join(tasks)}. Training seeds per cell: "
+            f"{', '.join(str(len(runs[(t, OBJECTIVES[0])])) for t in tasks)}. "
+            f"{n_eps} evaluation episodes per policy and condition. "
+            "Values are success rates in percent with 95% bootstrap intervals over training seeds "
+            "and evaluation episodes."
+        ),
         "",
     ]
     summary: dict = {"tasks": tasks, "seeds": seeds, "episodes": n_eps, "cells": {}}
 
     # ---- table 1: nominal and mean shifted success ------------------------------------------
-    lines += ["## Nominal and shifted success", "", "| Task | Objective | Nominal | Mean over 16 shifts | Retained |", "|---|---|---|---|---|"]
+    lines += [
+        "## Nominal and shifted success",
+        "",
+        "| Task | Objective | Nominal | Mean over 16 shifts | Retained |",
+        "|---|---|---|---|---|",
+    ]
     nominal_idx = shifts.index("nominal")
     shifted_idx = [shifts.index(s) for s in shifted]
     for task in tasks:
         for obj in OBJECTIVES:
             m = mats[(task, obj)]
-            nom = lambda x: x[:, nominal_idx].mean()  # noqa: E731
-            shf = lambda x: x[:, shifted_idx].mean()  # noqa: E731
-            ret = lambda x: shf(x) / max(nom(x), 1e-9)  # noqa: E731
+
+            def nom(x: np.ndarray) -> float:
+                return x[:, nominal_idx].mean()
+
+            def shf(x: np.ndarray) -> float:
+                return x[:, shifted_idx].mean()
+
+            def ret(x: np.ndarray) -> float:
+                return x[:, shifted_idx].mean() / max(x[:, nominal_idx].mean(), 1e-9)
+
             cell = {
                 "nominal": (nom(m), bootstrap_ci(m, nom, args.bootstrap, rng)),
                 "shifted": (shf(m), bootstrap_ci(m, shf, args.bootstrap, rng)),
@@ -141,15 +155,22 @@ def main(args: ReportArgs) -> None:
         diff = pooled[a].astype(float) - pooled[b].astype(float)
         cells = []
         for cols in (nom_cols, shf_cols):
-            stat = lambda x, cols=cols: x[:, cols].mean()  # noqa: E731
+            stat = lambda x, cols=cols: x[:, cols].mean()
             lo, hi = bootstrap_ci(diff, stat, args.bootstrap, rng)
             cells.append(f"{100 * stat(diff):+.1f} [{100 * lo:+.1f}, {100 * hi:+.1f}]")
         lines.append(f"| {LABELS[a]} minus {LABELS[b]} | {cells[0]} | {cells[1]} |")
     lines.append("")
 
     # ---- table 3: per-shift success pooled over tasks ----------------------------------------
-    lines += ["## Success by condition (pooled over tasks)", "", "| Family | Condition | " + " | ".join(LABELS[o] for o in OBJECTIVES) + " |", "|---|---|" + "---|" * len(OBJECTIVES)]
-    per_shift = {o: np.stack([mats[(t, o)].mean((0, 2)) for t in tasks]).mean(0) for o in OBJECTIVES}
+    lines += [
+        "## Success by condition (pooled over tasks)",
+        "",
+        "| Family | Condition | " + " | ".join(LABELS[o] for o in OBJECTIVES) + " |",
+        "|---|---|" + "---|" * len(OBJECTIVES),
+    ]
+    per_shift = {
+        o: np.stack([mats[(t, o)].mean((0, 2)) for t in tasks]).mean(0) for o in OBJECTIVES
+    }
     for shift in shifts:
         i = shifts.index(shift)
         row = " | ".join(f"{100 * per_shift[o][i]:.0f}" for o in OBJECTIVES)
@@ -157,7 +178,7 @@ def main(args: ReportArgs) -> None:
     lines.append("")
     summary["per_shift"] = {o: dict(zip(shifts, per_shift[o].tolist())) for o in OBJECTIVES}
 
-    (args.out_dir / "summary.md").write_text("\n".join(lines))
+    (args.out_dir / "summary.md").write_text("\n".join(lines), encoding="utf-8")
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
 
     # ---- figure 1: per-shift success ---------------------------------------------------------
@@ -187,8 +208,20 @@ def main(args: ReportArgs) -> None:
         for j, task in enumerate(tasks):
             cell = summary["cells"][f"{task}/{obj}"]
             x = j + (k - 1) * width
-            ax.bar(x, 100 * cell["nominal"][0], width, color=COLORS[obj], label=LABELS[obj] if j == 0 else None)
-            ax.scatter([x] * len(cell["per_seed_nominal"]), 100 * np.array(cell["per_seed_nominal"]), color="k", s=12, zorder=3)
+            ax.bar(
+                x,
+                100 * cell["nominal"][0],
+                width,
+                color=COLORS[obj],
+                label=LABELS[obj] if j == 0 else None,
+            )
+            ax.scatter(
+                [x] * len(cell["per_seed_nominal"]),
+                100 * np.array(cell["per_seed_nominal"]),
+                color="k",
+                s=12,
+                zorder=3,
+            )
     ax.set_xticks(range(len(tasks)), tasks)
     ax.set_ylabel("nominal success rate (%)")
     ax.set_ylim(0, 105)

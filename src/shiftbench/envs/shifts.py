@@ -26,7 +26,6 @@ class Shift:
     state_noise: float = 0.0  # std of additive Gaussian noise on proprioception, metres
 
 
-
 NOMINAL = Shift()
 
 # name -> (family, shift). Families group conditions in the report.

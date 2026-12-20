@@ -179,9 +179,7 @@ class TabletopEnv:
         dq = jac.T @ np.linalg.solve(jjt, err)
         null = np.eye(7) - jac.T @ np.linalg.solve(jjt, jac)
         dq += null @ (0.05 * (HOME_Q - d.qpos[:7]))
-        self._q_cmd = np.clip(
-            d.qpos[:7] + dq, m.jnt_range[:7, 0] + 0.01, m.jnt_range[:7, 1] - 0.01
-        )
+        self._q_cmd = np.clip(d.qpos[:7] + dq, m.jnt_range[:7, 0] + 0.01, m.jnt_range[:7, 1] - 0.01)
 
     def _execute(self, action: np.ndarray) -> None:
         target = np.clip(action[:3], WORKSPACE_LOW, WORKSPACE_HIGH)
@@ -220,7 +218,9 @@ class TabletopEnv:
     def observe(self) -> dict:
         obs = {"state": self.state()}
         if self.shift.state_noise:
-            obs["state"][:3] += self.shift_rng.normal(0, self.shift.state_noise, 3).astype(np.float32)
+            obs["state"][:3] += self.shift_rng.normal(0, self.shift.state_noise, 3).astype(
+                np.float32
+            )
         if self.renderer is not None:
             for cam in CAMERAS:
                 img = self.render(cam)

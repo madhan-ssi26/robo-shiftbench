@@ -51,7 +51,9 @@ def test_shift_does_not_leak_into_next_episode(env):
     assert env.cube_half == pytest.approx(0.02)
 
 
-@pytest.mark.parametrize("shift", ["light_dim", "table_dark", "cube_orange", "distractors", "camera_8cm"])
+@pytest.mark.parametrize(
+    "shift", ["light_dim", "table_dark", "cube_orange", "distractors", "camera_8cm"]
+)
 def test_visual_shifts_change_the_image_not_the_scene(env, shift):
     nominal = env.reset(5)
     cube = env.body_pos("cube")
@@ -109,4 +111,10 @@ def test_two_bin_expert_is_bimodal():
 
 def test_all_shifts_are_registered_with_a_family():
     assert "nominal" in SHIFTS
-    assert {family for family, _ in SHIFTS.values()} == {"nominal", "visual", "physical", "spatial", "control"}
+    assert {family for family, _ in SHIFTS.values()} == {
+        "nominal",
+        "visual",
+        "physical",
+        "spatial",
+        "control",
+    }

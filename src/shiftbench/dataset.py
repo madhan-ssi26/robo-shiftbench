@@ -11,7 +11,14 @@ from torch import Tensor
 
 
 class ChunkDataset:
-    def __init__(self, path: Path, cameras: tuple[str, ...], horizon: int, device: str, episodes: int | None = None):
+    def __init__(
+        self,
+        path: Path,
+        cameras: tuple[str, ...],
+        horizon: int,
+        device: str,
+        episodes: int | None = None,
+    ):
         raw = np.load(path)
         ends = raw["episode_ends"][:episodes]
         n = int(ends[-1])
@@ -23,7 +30,9 @@ class ChunkDataset:
         self.state = torch.from_numpy(raw["state"][:n]).to(device)
         self.action = torch.from_numpy(raw["action"][:n]).to(device)
         starts = np.concatenate([[0], ends[:-1]])
-        last = np.repeat(ends - 1, ends - starts)  # index of the final frame of each frame's episode
+        last = np.repeat(
+            ends - 1, ends - starts
+        )  # index of the final frame of each frame's episode
         self.last = torch.from_numpy(last).to(device)
         self.offsets = torch.arange(horizon, device=device)
         self.device = device

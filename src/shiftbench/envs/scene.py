@@ -46,7 +46,9 @@ def build_model(image_size: int = 96) -> mujoco.MjModel:
     spec.visual.headlight.specular = [0, 0, 0]
 
     world = spec.worldbody
-    world.add_light(name="key", pos=[0.4, -0.4, 1.6], dir=[0.1, 0.3, -1], diffuse=[0.55, 0.55, 0.55])
+    world.add_light(
+        name="key", pos=[0.4, -0.4, 1.6], dir=[0.1, 0.3, -1], diffuse=[0.55, 0.55, 0.55]
+    )
     world.add_geom(
         name="floor",
         type=mujoco.mjtGeom.mjGEOM_PLANE,

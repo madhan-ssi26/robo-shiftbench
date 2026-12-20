@@ -95,7 +95,9 @@ def test_checkpoint_round_trip(tmp_path):
     loaded = load_policy(tmp_path / "p.pt")
     images, state, _ = batch(cfg)
     noise = torch.randn(4, cfg.horizon, cfg.action_dim)
-    assert torch.allclose(policy.sample(images, state, noise=noise), loaded.sample(images, state, noise=noise))
+    assert torch.allclose(
+        policy.sample(images, state, noise=noise), loaded.sample(images, state, noise=noise)
+    )
 
 
 def test_param_groups_cover_all_parameters_once():
@@ -123,7 +125,7 @@ def demo_file(tmp_path):
 def test_chunks_never_cross_episode_boundaries(demo_file):
     data = ChunkDataset(demo_file, ("front", "wrist"), horizon=8, device="cpu")
     gen = torch.Generator().manual_seed(0)
-    images, state, actions = data.sample(256, gen)
+    images, _, actions = data.sample(256, gen)
     assert images.shape == (256, 2, 3, 16, 16) and images.dtype == torch.uint8
     first, last = actions[:, 0, 0], actions[:, -1, 0]
     in_first_episode = first < 10

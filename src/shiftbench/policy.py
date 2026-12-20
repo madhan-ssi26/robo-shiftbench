@@ -62,7 +62,9 @@ class ObservationEncoder(nn.Module):
 
     def __init__(self, cfg: PolicyConfig):
         super().__init__()
-        weights = torchvision.models.ResNet18_Weights.IMAGENET1K_V1 if cfg.pretrained_backbone else None
+        weights = (
+            torchvision.models.ResNet18_Weights.IMAGENET1K_V1 if cfg.pretrained_backbone else None
+        )
         resnet = torchvision.models.resnet18(weights=weights, norm_layer=FrozenBatchNorm2d)
         self.backbone = nn.Sequential(
             resnet.conv1, resnet.bn1, resnet.relu, resnet.maxpool,
@@ -113,7 +115,9 @@ class ChunkDecoder(nn.Module):
         self.head = nn.Linear(cfg.d_model, cfg.action_dim)
         self.d_model = cfg.d_model
 
-    def forward(self, memory: Tensor, noisy: Tensor | None = None, t: Tensor | None = None) -> Tensor:
+    def forward(
+        self, memory: Tensor, noisy: Tensor | None = None, t: Tensor | None = None
+    ) -> Tensor:
         queries = self.query_pos[None].expand(memory.shape[0], -1, -1)
         if noisy is not None:
             time = self.time_mlp(sinusoidal_embedding(t, self.d_model))
@@ -139,7 +143,11 @@ class LatentEncoder(nn.Module):
 
     def forward(self, state: Tensor, actions: Tensor) -> tuple[Tensor, Tensor]:
         tokens = torch.cat(
-            [self.cls.expand(len(state), -1, -1), self.state_proj(state)[:, None], self.action_proj(actions)],
+            [
+                self.cls.expand(len(state), -1, -1),
+                self.state_proj(state)[:, None],
+                self.action_proj(actions),
+            ],
             dim=1,
         )
         mu, logvar = self.out(self.encoder(tokens + self.pos[None])[:, 0]).chunk(2, dim=-1)
@@ -229,7 +237,11 @@ class ChunkPolicy(nn.Module):
             return self.unnormalize(self.decoder(memory), "action")
         memory = self.obs_encoder(images, state)
         steps = steps or cfg.sample_steps
-        x = noise if noise is not None else torch.randn(b, cfg.horizon, cfg.action_dim, device=state.device)
+        x = (
+            noise
+            if noise is not None
+            else torch.randn(b, cfg.horizon, cfg.action_dim, device=state.device)
+        )
         if cfg.objective == "flow":
             for i in range(steps):
                 t = torch.full((b,), i / steps, device=x.device)
@@ -256,7 +268,9 @@ class ChunkPolicy(nn.Module):
 
 
 def save_policy(policy: ChunkPolicy, path, extra: dict | None = None) -> None:
-    torch.save({"config": asdict(policy.cfg), "state_dict": policy.state_dict(), **(extra or {})}, path)
+    torch.save(
+        {"config": asdict(policy.cfg), "state_dict": policy.state_dict(), **(extra or {})}, path
+    )
 
 
 def load_policy(path, device: str | torch.device = "cpu") -> ChunkPolicy:

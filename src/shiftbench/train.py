@@ -73,7 +73,9 @@ def train(args: TrainArgs) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     (out / "args.json").write_text(json.dumps(asdict(args), default=str, indent=2))
     n_params = sum(p.numel() for p in policy.parameters() if p.requires_grad)
-    print(f"{run}: {n_params / 1e6:.1f}M trainable params, {len(data)} frames, {data.n_episodes} episodes")
+    print(
+        f"{run}: {n_params / 1e6:.1f}M trainable params, {len(data)} frames, {data.n_episodes} episodes"
+    )
 
     # Guard against silent no-op training: a probe weight must move once the optimizer steps.
     probe = policy.decoder.head.weight
@@ -139,7 +141,7 @@ def train(args: TrainArgs) -> Path:
 if __name__ == "__main__":
     try:
         train(tyro.cli(TrainArgs))
-    except BaseException:
+    except BaseException:  # noqa: BLE001 - must also catch CUDA teardown hangs
         # a CUDA error can leave the interpreter hanging in teardown; exit hard so queues see it
         import os
         import traceback

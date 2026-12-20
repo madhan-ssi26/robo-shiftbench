@@ -31,7 +31,11 @@ class Args:
 
 def kill_tree(pid: int) -> None:
     if sys.platform == "win32":
-        subprocess.call(["taskkill", "/F", "/T", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.call(
+            ["taskkill", "/F", "/T", "/PID", str(pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     else:
         subprocess.call(["pkill", "-KILL", "-P", str(pid)])
 

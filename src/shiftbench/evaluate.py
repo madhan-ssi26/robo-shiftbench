@@ -39,7 +39,9 @@ class EvalArgs:
     overwrite: bool = False
 
 
-def obs_to_batch(policy: ChunkPolicy, obs: list[dict], device: str) -> tuple[torch.Tensor, torch.Tensor]:
+def obs_to_batch(
+    policy: ChunkPolicy, obs: list[dict], device: str
+) -> tuple[torch.Tensor, torch.Tensor]:
     images = np.stack([np.stack([o[c] for c in policy.cfg.cameras]) for o in obs])
     images = torch.from_numpy(images).to(device).permute(0, 1, 4, 2, 3).float() / 255.0
     state = torch.from_numpy(np.stack([o["state"] for o in obs])).to(device)
@@ -61,7 +63,10 @@ def run_shift(
     n_exec = args.n_action_steps or policy.cfg.n_action_steps
     successes, lengths = [], []
     for wave_start in range(0, args.episodes, len(envs)):
-        seeds = [EVAL_SEED_OFFSET + i for i in range(wave_start, min(args.episodes, wave_start + len(envs)))]
+        seeds = [
+            EVAL_SEED_OFFSET + i
+            for i in range(wave_start, min(args.episodes, wave_start + len(envs)))
+        ]
         ids = list(range(len(seeds)))
         obs = dict(zip(ids, envs.reset(ids, seeds, shift)))
         result = {i: (False, args.max_steps) for i in ids}
@@ -72,7 +77,9 @@ def run_shift(
                 break
             images, state = obs_to_batch(policy, [obs[i] for i in active], args.device)
             noise = chunk_noise(policy, [seeds[i] for i in active], replan, args.device)
-            chunks = policy.sample(images, state, noise=noise, steps=args.sample_steps).cpu().numpy()
+            chunks = (
+                policy.sample(images, state, noise=noise, steps=args.sample_steps).cpu().numpy()
+            )
             plan = dict(zip(active, chunks))
             for k in range(n_exec):
                 if not active:

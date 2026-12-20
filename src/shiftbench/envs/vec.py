@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import multiprocessing as mp
 from multiprocessing.connection import Connection
+from typing import Self
 
 import numpy as np
 
@@ -72,7 +73,7 @@ class VecEnv:
         for proc in self.procs:
             proc.join(timeout=5)
 
-    def __enter__(self) -> VecEnv:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc) -> None:
