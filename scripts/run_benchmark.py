@@ -70,6 +70,10 @@ def eval_done(path: Path, episodes: int) -> bool:
 
 def main(args: Args) -> None:
     args.log_dir.mkdir(exist_ok=True)
+    if sys.platform == "win32":  # keep the machine awake while the queue runs
+        import ctypes
+
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     py = [sys.executable, "-u", "-m"]
     for seed in args.seeds:
         for task in args.tasks:
