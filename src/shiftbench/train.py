@@ -120,7 +120,7 @@ def train(args: TrainArgs) -> Path:
             }  # fmt: skip
             log.write(json.dumps(rec) + "\n")
             log.flush()
-            if step % (args.log_every * 10) == 0:
+            if step % (args.log_every * 2) == 0:
                 rate = (step + 1 - first_step) / (time.time() - start)
                 print(f"  step {step:6d} loss {loss.item():.4f} ({rate:.1f} it/s)", flush=True)
         if (step + 1) % args.checkpoint_every == 0 and step + 1 < args.steps:

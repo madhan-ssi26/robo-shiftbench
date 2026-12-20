@@ -1,4 +1,5 @@
-"""Demonstration dataset held entirely on the training device (a task is <1 GB of uint8 frames),
+"""Demonstration dataset held in memory (a task is <1 GB of uint8 frames; frames stay in host
+memory so that the GPU can be shared, states and actions live on the training device),
 so batches are sampled with tensor indexing and no DataLoader workers are needed."""
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ class ChunkDataset:
         # (N, n_cam, 3, H, W) uint8
         self.images = torch.stack(
             [torch.from_numpy(raw[c][:n]).permute(0, 3, 1, 2) for c in cameras], dim=1
-        ).to(device)
+        )  # kept in host memory
         self.state = torch.from_numpy(raw["state"][:n]).to(device)
         self.action = torch.from_numpy(raw["action"][:n]).to(device)
         starts = np.concatenate([[0], ends[:-1]])
@@ -51,7 +52,7 @@ class ChunkDataset:
         Chunks running past the end of an episode repeat its final action (hold the last pose)."""
         idx = torch.randint(len(self), (batch_size,), generator=generator, device=self.device)
         chunk = torch.minimum(idx[:, None] + self.offsets[None], self.last[idx][:, None])
-        return self.images[idx], self.state[idx], self.action[chunk]
+        return self.images[idx.cpu()].to(self.device), self.state[idx], self.action[chunk]
 
 
 def random_crop(images: Tensor, crop: int, generator: torch.Generator) -> Tensor:
