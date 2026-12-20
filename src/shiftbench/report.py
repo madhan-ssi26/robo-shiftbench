@@ -41,18 +41,14 @@ def load_runs(runs_dir: Path) -> dict[tuple[str, str], dict[int, dict[str, np.nd
 
 
 def balanced(runs: dict) -> tuple[dict, list[str], list[int]]:
-    """Restrict to tasks where every objective has the same seeds, so comparisons are paired."""
-    tasks, kept, all_seeds = [], {}, set()
-    for task in sorted({t for t, _ in runs}):
-        seed_sets = [set(runs.get((task, o), {})) for o in OBJECTIVES]
-        common = set.intersection(*seed_sets)
-        if not common:
-            continue
-        tasks.append(task)
-        all_seeds |= common
-        for o in OBJECTIVES:
-            kept[(task, o)] = {s: runs[(task, o)][s] for s in sorted(common)}
-    return kept, tasks, sorted(all_seeds)
+    """Keep the training seeds that are complete for every task and objective, so that all
+    comparisons (across objectives and across tasks) are paired and equally weighted."""
+    tasks = sorted({t for t, _ in runs if all(runs.get((t, o)) for o in OBJECTIVES)})
+    if not tasks:
+        return {}, [], []
+    common = set.intersection(*(set(runs[(t, o)]) for t in tasks for o in OBJECTIVES))
+    kept = {(t, o): {s: runs[(t, o)][s] for s in sorted(common)} for t in tasks for o in OBJECTIVES}
+    return kept, (tasks if common else []), sorted(common)
 
 
 def success_matrix(seeds: dict[int, dict[str, np.ndarray]], shifts: list[str]) -> np.ndarray:
@@ -196,7 +192,7 @@ def main(args: ReportArgs) -> None:
     ax.set_xticks(xs, order, rotation=40, ha="right")
     ax.set_ylabel("success rate (%)")
     ax.set_ylim(0, 110)
-    ax.legend(loc="lower left", ncols=3, frameon=False)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.3), ncols=3, frameon=False)
     ax.set_title(f"Success under distribution shift (mean over {', '.join(tasks)})")
     fig.tight_layout()
     fig.savefig(args.out_dir / "shift_success.png", dpi=160)
