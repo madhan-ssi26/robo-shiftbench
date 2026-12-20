@@ -11,15 +11,21 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import imageio
 import numpy as np
-import torch
 import tyro
 
 from shiftbench.envs.shifts import SHIFTS
 from shiftbench.envs.vec import VecEnv
-from shiftbench.policy import ChunkPolicy, load_policy
+
+# Environment workers are spawned processes that re-import this module. PyTorch is therefore
+# imported inside the functions that need it, so that a worker costs tens of megabytes, not a
+# gigabyte.
+if TYPE_CHECKING:
+    import torch
+
+    from shiftbench.policy import ChunkPolicy
 
 EVAL_SEED_OFFSET = 100_000
 
@@ -29,7 +35,7 @@ class EvalArgs:
     checkpoint: Path
     shifts: list[str] = field(default_factory=lambda: list(SHIFTS))
     episodes: int = 50
-    n_envs: int = 10
+    n_envs: int = 8
     max_steps: int = 150
     sample_steps: int | None = None  # override the number of denoising / integration steps
     n_action_steps: int | None = None  # override how many actions of each chunk are executed
@@ -42,6 +48,8 @@ class EvalArgs:
 def obs_to_batch(
     policy: ChunkPolicy, obs: list[dict], device: str
 ) -> tuple[torch.Tensor, torch.Tensor]:
+    import torch
+
     images = np.stack([np.stack([o[c] for c in policy.cfg.cameras]) for o in obs])
     images = torch.from_numpy(images).to(device).permute(0, 1, 4, 2, 3).float() / 255.0
     state = torch.from_numpy(np.stack([o["state"] for o in obs])).to(device)
@@ -49,6 +57,8 @@ def obs_to_batch(
 
 
 def chunk_noise(policy: ChunkPolicy, seeds: list[int], replan: int, device: str) -> torch.Tensor:
+    import torch
+
     cfg = policy.cfg
     out = []
     for seed in seeds:
@@ -97,6 +107,8 @@ def run_shift(
                 active = still
         if video is not None and frames:
             video.parent.mkdir(parents=True, exist_ok=True)
+            import imageio
+
             imageio.mimsave(video, frames, fps=10, macro_block_size=1)
         successes += [bool(result[i][0]) for i in ids]
         lengths += [int(result[i][1]) for i in ids]
@@ -104,6 +116,10 @@ def run_shift(
 
 
 def evaluate(args: EvalArgs) -> dict:
+    import torch
+
+    from shiftbench.policy import load_policy
+
     ckpt = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
     task = ckpt["task"]
     policy = load_policy(args.checkpoint, args.device)
