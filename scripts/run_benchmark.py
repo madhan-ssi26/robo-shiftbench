@@ -36,7 +36,7 @@ def kill_tree(pid: int) -> None:
         subprocess.call(["pkill", "-KILL", "-P", str(pid)])
 
 
-def run(cmd: list[str], log: Path, attempts: int = 5, stall_s: int = 600) -> None:
+def run(cmd: list[str], log: Path, attempts: int = 30, stall_s: int = 600) -> None:
     """Runs a stage, retrying failures (the GPU is shared, so out-of-memory and CUDA errors from
     other jobs do happen). A stage whose log stops growing for `stall_s` seconds is treated as hung
     and killed; training resumes from its last checkpoint on the next attempt."""
@@ -57,7 +57,7 @@ def run(cmd: list[str], log: Path, attempts: int = 5, stall_s: int = 600) -> Non
             return
         print(f"{time.strftime('%H:%M')} attempt {attempt}/{attempts} failed "
               f"(exit {proc.returncode}): {' '.join(cmd[3:8])}", flush=True)  # fmt: skip
-        time.sleep(60)
+        time.sleep(120)
     raise RuntimeError(f"{' '.join(cmd)} failed {attempts} times; see {log}")
 
 
